@@ -189,6 +189,7 @@ const newYear = {
   fireworkParticles: [],
   elapsed: 0,
   effectsElapsed: 0,
+  boatElapsed: 0,
   messageElapsed: 0,
   promptShown: false,
   messageShown: false,
@@ -2230,6 +2231,7 @@ function resetToForest() {
   newYear.phase = 'walk';
   newYear.elapsed = 0;
   newYear.effectsElapsed = 0;
+  newYear.boatElapsed = 0;
   newYear.messageElapsed = 0;
   newYear.promptShown = false;
   newYear.messageShown = false;
@@ -3660,6 +3662,7 @@ function startNewYearMap() {
   newYear.phase = 'walk';
   newYear.elapsed = 0;
   newYear.effectsElapsed = 0;
+  newYear.boatElapsed = 0;
   newYear.messageElapsed = 0;
   newYear.promptShown = false;
   newYear.messageShown = false;
@@ -3765,6 +3768,7 @@ function startNewYearBoat() {
   paused = false;
   newYear.phase = 'boat';
   newYear.effectsElapsed = 0;
+  newYear.boatElapsed = 0;
   newYear.messageElapsed = 0;
   newYear.messageShown = false;
   newYear.boy.visible = false;
@@ -3853,7 +3857,7 @@ function spawnNewYearFirework() {
 
 function updateNewYearEffects(delta) {
   newYear.effectsElapsed += delta;
-  if (Math.random() < delta * 3.0) spawnNewYearFirework();
+  if (newYear.effectsElapsed <= 20 && Math.random() < delta * 3.0) spawnNewYearFirework();
 
   for (let i = newYear.fireworkParticles.length - 1; i >= 0; i--) {
     const particle = newYear.fireworkParticles[i];
@@ -3941,28 +3945,32 @@ function updateNewYearScene(delta, timeSeconds) {
     const distance = moveToward(newYear.boy, target, 2.0, delta);
     if (distance < 1.8) showNewYearQuestion();
   } else if (newYear.phase === 'boat') {
+    newYear.boatElapsed += delta;
     newYear.rideBoat.position.z -= delta * 1.7;
     newYear.rideBoat.position.y = Math.sin(timeSeconds * 1.7) * 0.12;
     player.position.set(newYear.rideBoat.position.x, PLAYER_HEIGHT / 2, newYear.rideBoat.position.z);
     hudText.textContent = 'A quiet boat ride into the new year...';
 
-    if (newYear.elapsed >= 10) {
+    // Let the boat settle into the night scene, then run a full 20-second show.
+    if (newYear.boatElapsed >= 4.5 && !newYear.messageShown) {
       updateNewYearEffects(delta);
-      if (newYear.effectsElapsed >= 4 && !newYear.messageShown) {
+      if (newYear.effectsElapsed >= 20) {
+        newYear.fireworkParticles = [];
+        newYear.fireworkPoints.geometry.setDrawRange(0, 0);
         newYear.messageShown = true;
         createFireworkGreeting();
       }
-      if (newYear.messageShown) newYear.messageElapsed += delta;
-      if (newYear.messageElapsed >= 6 && !newYear.replayShown) {
-        newYear.replayShown = true;
-        showMessage('One more adventure?', 'Happy New Year, my love!', 'Play again', () => {
-          overlay.style.display = 'none';
-          resetToForest();
-          level = 1;
-          startStage();
-          renderer.domElement.requestPointerLock();
-        });
-      }
+    }
+    if (newYear.messageShown) newYear.messageElapsed += delta;
+    if (newYear.messageElapsed >= 6 && !newYear.replayShown) {
+      newYear.replayShown = true;
+      showMessage('One more adventure?', 'Happy New Year, my love!', 'Play again', () => {
+        overlay.style.display = 'none';
+        resetToForest();
+        level = 1;
+        startStage();
+        renderer.domElement.requestPointerLock();
+      });
     }
   }
 }
