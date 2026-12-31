@@ -127,6 +127,9 @@ let bakeryInShop = false;
 const lanternSound = new Audio('lantern-show.mp3');
 lanternSound.loop = true;
 lanternSound.volume = 0.7;
+const newYearMusic = new Audio('assets/new-year/new-year-song.mp3');
+newYearMusic.loop = true;
+newYearMusic.volume = 0.65;
 
 const LANTERN_DURATION = 132;
 let lanternShowActive = false;
@@ -2213,6 +2216,8 @@ function clearFallingPetals() {
 }
 
 function resetToForest() {
+  newYearMusic.pause();
+  newYearMusic.currentTime = 0;
   newYear.active = false;
   newYear.phase = 'walk';
   newYear.elapsed = 0;
@@ -3366,6 +3371,9 @@ function startNewYearMap() {
   stopLevel1Audio();
   lanternSound.pause();
   lanternSound.currentTime = 0;
+  newYearMusic.pause();
+  newYearMusic.currentTime = 0;
+  newYearMusic.play().catch((error) => console.warn('New Year music could not start:', error));
   if (finalTypeTimer) clearInterval(finalTypeTimer);
   if (finalLetterAutoHideTimer) clearTimeout(finalLetterAutoHideTimer);
   overlay.style.display = 'none';
