@@ -3291,6 +3291,22 @@ function createNewYearCanal() {
   street.receiveShadow = true;
   newYear.group.add(street);
 
+  // Extend the brick ground to both house rows so their bases never hang over void.
+  const houseGroundMaterial = new THREE.MeshStandardMaterial({
+    map: pavingTexture,
+    roughness: 0.98,
+    color: 0xc6b7a4
+  });
+  for (const x of [-22, 37]) {
+    const houseGround = new THREE.Mesh(
+      new THREE.BoxGeometry(14, 0.3, 170),
+      houseGroundMaterial
+    );
+    houseGround.position.set(x, -0.175, 0);
+    houseGround.receiveShadow = true;
+    newYear.group.add(houseGround);
+  }
+
   // Small planted verges break up the hardscape and frame the canal walk.
   const vergeMat = new THREE.MeshStandardMaterial({ color: 0x526345, roughness: 1 });
   for (const x of [-10.8, 8.8]) {
