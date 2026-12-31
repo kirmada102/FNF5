@@ -382,11 +382,11 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => (keys[e.code] = false));
 
-const renderer = new THREE.WebGLRenderer({ antialias: false });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.25;
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.domElement.style.position = 'fixed';
@@ -3072,18 +3072,37 @@ function makeNewYearHouse(x, z, color, isCafe = false) {
   roofRight.rotation.z = 0.58;
   house.add(roofLeft, roofRight);
 
-  for (const zOffset of [-2.7, 2.7]) {
-    const window = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.1, 0.12), windowMat);
-    window.position.set(0, 6.7, zOffset > 0 ? 4.56 : -4.56);
-    house.add(window);
-    const cross = new THREE.Mesh(
-      new THREE.BoxGeometry(1.55, 0.12, 0.14),
-      new THREE.MeshStandardMaterial({ color: 0x513b31 })
-    );
-    cross.position.copy(window.position);
-    cross.position.z += zOffset > 0 ? 0.08 : -0.08;
-    house.add(cross);
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0xeee4d0, roughness: 0.72 });
+  for (const face of [-1, 1]) {
+    for (const floorY of [3.1, 6.7]) {
+      for (const x of [-2.65, 0, 2.65]) {
+        const z = face * 4.58;
+        const window = new THREE.Mesh(new THREE.BoxGeometry(1.28, 1.85, 0.12), windowMat);
+        window.position.set(x, floorY, z);
+        house.add(window);
+        for (const dx of [-0.72, 0.72]) {
+          const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.0, 0.16), frameMat);
+          jamb.position.set(x + dx, floorY, z + face * 0.09);
+          house.add(jamb);
+        }
+        for (const dy of [-1.0, 1.0]) {
+          const lintel = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.1, 0.16), frameMat);
+          lintel.position.set(x, floorY + dy, z + face * 0.09);
+          house.add(lintel);
+        }
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.8, 0.14), frameMat);
+        mullion.position.set(x, floorY, z + face * 0.1);
+        house.add(mullion);
+      }
+    }
   }
+
+  const door = new THREE.Mesh(
+    new THREE.BoxGeometry(1.35, 2.7, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0x33241e, roughness: 0.78 })
+  );
+  door.position.set(0, 1.35, 4.61);
+  house.add(door);
 
   if (isCafe) {
     const awning = new THREE.Mesh(
@@ -3185,23 +3204,63 @@ function createNewYearCanal() {
     newYear.scenery.push(plane);
   });
 
+  const pavingCanvas = document.createElement('canvas');
+  pavingCanvas.width = 512;
+  pavingCanvas.height = 512;
+  const pavingCtx = pavingCanvas.getContext('2d');
+  pavingCtx.fillStyle = '#514d4a';
+  pavingCtx.fillRect(0, 0, 512, 512);
+  for (let row = 0; row < 20; row++) {
+    const offset = row % 2 ? -24 : 0;
+    for (let col = -1; col < 9; col++) {
+      const x = col * 68 + offset + Math.random() * 5;
+      const y = row * 26 + Math.random() * 3;
+      const shade = 67 + Math.floor(Math.random() * 32);
+      pavingCtx.fillStyle = `rgb(${shade},${shade - 3},${shade - 7})`;
+      pavingCtx.fillRect(x + 2, y + 2, 62, 20);
+      pavingCtx.strokeStyle = 'rgba(20,19,18,.55)';
+      pavingCtx.strokeRect(x + 2, y + 2, 62, 20);
+    }
+  }
+  const pavingTexture = new THREE.CanvasTexture(pavingCanvas);
+  pavingTexture.colorSpace = THREE.SRGBColorSpace;
+  pavingTexture.wrapS = pavingTexture.wrapT = THREE.RepeatWrapping;
+  pavingTexture.repeat.set(2, 7);
   const street = new THREE.Mesh(
     new THREE.BoxGeometry(25, 0.25, 170),
-    new THREE.MeshStandardMaterial({ color: 0x5b5753, roughness: 1 })
+    new THREE.MeshStandardMaterial({ map: pavingTexture, roughness: 0.96 })
   );
   street.position.set(0, -0.15, 0);
   street.receiveShadow = true;
   newYear.group.add(street);
 
+  const waterCanvas = document.createElement('canvas');
+  waterCanvas.width = 512;
+  waterCanvas.height = 512;
+  const waterCtx = waterCanvas.getContext('2d');
+  const waterGradient = waterCtx.createLinearGradient(0, 0, 512, 512);
+  waterGradient.addColorStop(0, '#1d596c');
+  waterGradient.addColorStop(0.5, '#397f8a');
+  waterGradient.addColorStop(1, '#17445a');
+  waterCtx.fillStyle = waterGradient;
+  waterCtx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 180; i++) {
+    waterCtx.strokeStyle = `rgba(190,225,222,${0.04 + Math.random() * 0.12})`;
+    waterCtx.lineWidth = 1 + Math.random() * 2;
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    waterCtx.beginPath();
+    waterCtx.moveTo(x, y);
+    waterCtx.quadraticCurveTo(x + 18, y - 4, x + 36 + Math.random() * 45, y + 1);
+    waterCtx.stroke();
+  }
+  const waterTexture = new THREE.CanvasTexture(waterCanvas);
+  waterTexture.colorSpace = THREE.SRGBColorSpace;
+  waterTexture.wrapS = waterTexture.wrapT = THREE.RepeatWrapping;
+  waterTexture.repeat.set(1, 5);
   const canal = new THREE.Mesh(
     new THREE.BoxGeometry(16, 0.5, 170),
-    new THREE.MeshStandardMaterial({
-      color: 0x358ba6,
-      roughness: 0.22,
-      metalness: 0.18,
-      emissive: 0x0b2637,
-      emissiveIntensity: 0.18
-    })
+    new THREE.MeshPhysicalMaterial({ map: waterTexture, color: 0xb9d8d8, roughness: 0.2, metalness: 0.24, clearcoat: 0.8, clearcoatRoughness: 0.18 })
   );
   canal.position.set(20.5, -0.35, 0);
   newYear.group.add(canal);
