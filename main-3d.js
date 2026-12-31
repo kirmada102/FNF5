@@ -3258,21 +3258,6 @@ function createNewYearCanal() {
   newYear.stars.visible = false;
   newYear.group.add(newYear.stars);
 
-  const imageLoader = new THREE.TextureLoader();
-  const scenicImages = [
-    { path: 'assets/new-year/canal-boat.png', x: 49, z: 42, w: 32, h: 42 }
-  ];
-  scenicImages.forEach(({ path, x, z, w, h }) => {
-    const texture = imageLoader.load(path);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide });
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
-    plane.position.set(x, h / 2 - 1, z);
-    plane.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
-    newYear.group.add(plane);
-    newYear.scenery.push(plane);
-  });
-
   const pavingCanvas = document.createElement('canvas');
   pavingCanvas.width = 512;
   pavingCanvas.height = 512;
@@ -4040,3 +4025,10 @@ updateHud(0);
 createBakery();
 showIntroLetter();
 animate();
+
+// Query-string preview shortcut for reviewing the canal scene directly.
+if (new URLSearchParams(window.location.search).get('preview') === 'canal') {
+  introLetterActive = false;
+  introAccepted = true;
+  startNewYearMap();
+}
