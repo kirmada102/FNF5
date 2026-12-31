@@ -1,4 +1,5 @@
 import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+import { GLTFLoader } from 'https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 
 const overlay = document.getElementById('overlay');
 const overlayContent = document.getElementById('overlayContent');
@@ -176,6 +177,7 @@ const newYear = {
   cats: [],
   boats: [],
   scenery: [],
+  houseRowsStarted: false,
   trees: [],
   treeLights: [],
   lightBulbs: [],
@@ -3179,6 +3181,65 @@ function makeNewYearBoat(z, color = 0x8c4c32) {
   return boat;
 }
 
+function addNewYearHouseRows() {
+  if (newYear.houseRowsStarted) return;
+  newYear.houseRowsStarted = true;
+
+  const loader = new GLTFLoader();
+  const models = [
+    'assets/new-year/british-terraced-house.glb',
+    'assets/new-year/parisian-apartment-building.glb'
+  ];
+  Promise.all(models.map((url) => new Promise((resolve, reject) => {
+    loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
+  }))).then((templates) => {
+    const housePositions = [];
+    for (let i = 0; i < 13; i++) {
+      const z = -72 + i * 12;
+      housePositions.push({ x: 37, z, side: 1, model: i % 2, height: 8.7 + (i % 3) * 0.65 });
+      housePositions.push({ x: -22, z: z + 4, side: -1, model: (i + 1) % 2, height: 8.5 + ((i + 1) % 3) * 0.7 });
+    }
+
+    housePositions.forEach(({ x, z, side, model, height }, index) => {
+      const facade = new THREE.Group();
+      const building = templates[model].clone(true);
+      const bounds = new THREE.Box3().setFromObject(building);
+      const size = bounds.getSize(new THREE.Vector3());
+      const center = bounds.getCenter(new THREE.Vector3());
+      const scale = height / Math.max(size.y, 0.001);
+      building.scale.setScalar(scale);
+      building.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
+      building.traverse((object) => {
+        if (!object.isMesh) return;
+        object.castShadow = true;
+        object.receiveShadow = true;
+      });
+      facade.add(building);
+      // Both facades face the central street/canal promenade.
+      facade.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      facade.position.set(x, 0, z);
+
+      if (index === 5 || index === 18) {
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(2.4, 0.55, 0.12),
+          new THREE.MeshStandardMaterial({ color: 0x344c45, emissive: 0x15382c, emissiveIntensity: 0.65, roughness: 0.8 })
+        );
+        sign.position.set(0, Math.min(height * 0.42, 4.2), 4.7);
+        facade.add(sign);
+        const label = createNeonSignFont('CANAL CAFE', '#ffe4a6', 'bold 22px Calibri');
+        label.position.set(0, sign.position.y - 0.13, 4.61);
+        facade.add(label);
+      }
+
+      newYear.group.add(facade);
+    });
+    console.info('Loaded 26 PBR canal houses.');
+  }).catch((error) => {
+    console.error('Could not load canal house models:', error);
+    newYear.houseRowsStarted = false;
+  });
+}
+
 function createNewYearCanal() {
   if (newYear.group) return;
   newYear.group = new THREE.Group();
@@ -3199,8 +3260,6 @@ function createNewYearCanal() {
 
   const imageLoader = new THREE.TextureLoader();
   const scenicImages = [
-    { path: 'assets/new-year/dutch-houses.png', x: 48, z: -16, w: 42, h: 28 },
-    { path: 'assets/new-year/trees.png', x: -34, z: -24, w: 34, h: 38 },
     { path: 'assets/new-year/canal-boat.png', x: 49, z: 42, w: 32, h: 42 }
   ];
   scenicImages.forEach(({ path, x, z, w, h }) => {
@@ -3414,11 +3473,7 @@ function createNewYearCanal() {
     newYear.group.add(post);
   }
 
-  for (let i = 0; i < 10; i++) {
-    const z = -68 + i * 15;
-    makeNewYearHouse(36, z, [0xb7604d, 0xd09b5f, 0x6d8e92, 0x9f5149][i % 4], i % 3 === 0);
-    if (i % 2 === 0) makeNewYearHouse(-20, z + 6, [0xb36a51, 0xd2a15f, 0x82999a][i % 3], i % 4 === 0);
-  }
+  addNewYearHouseRows();
 
   // A small wooden bench beside the canal is the first waypoint.
   const bench = new THREE.Group();
@@ -3570,6 +3625,7 @@ function startNewYearMap() {
   overlay.style.display = 'none';
 
   createNewYearCanal();
+  addNewYearHouseRows();
   if (newYear.boy.parent === newYear.rideBoat) {
     newYear.rideBoat.remove(newYear.boy);
     newYear.group.add(newYear.boy);
