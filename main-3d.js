@@ -176,6 +176,12 @@ const newYear = {
   cats: [],
   boats: [],
   scenery: [],
+  trees: [],
+  treeLights: [],
+  lightBulbs: [],
+  leaves: [],
+  leafInstances: null,
+  birds: [],
   stars: null,
   fireworkPoints: null,
   fireworkParticles: [],
@@ -2253,7 +2259,11 @@ function resetToForest() {
   scene.fog = new THREE.Fog(0x8ec9ff, 90, 300);
 
   sunLight.intensity = 1.4;
+  sunLight.position.set(140, 180, 60);
+  sunLight.target.position.set(0, 0, 0);
+  sunLight.target.updateMatrixWorld();
   sunMesh.visible = true;
+  sunMesh.position.set(140, 180, 60);
   ambient.intensity = 0.5;
   lanternShowActive = false;
   lanternShowDone = false;
@@ -3210,16 +3220,19 @@ function createNewYearCanal() {
   const pavingCtx = pavingCanvas.getContext('2d');
   pavingCtx.fillStyle = '#514d4a';
   pavingCtx.fillRect(0, 0, 512, 512);
-  for (let row = 0; row < 20; row++) {
-    const offset = row % 2 ? -24 : 0;
+  // Warm Dutch brick paving in a staggered running-bond pattern.
+  for (let row = 0; row < 16; row++) {
+    const offset = row % 2 ? -32 : 0;
     for (let col = -1; col < 9; col++) {
-      const x = col * 68 + offset + Math.random() * 5;
-      const y = row * 26 + Math.random() * 3;
-      const shade = 67 + Math.floor(Math.random() * 32);
-      pavingCtx.fillStyle = `rgb(${shade},${shade - 3},${shade - 7})`;
-      pavingCtx.fillRect(x + 2, y + 2, 62, 20);
-      pavingCtx.strokeStyle = 'rgba(20,19,18,.55)';
-      pavingCtx.strokeRect(x + 2, y + 2, 62, 20);
+      const x = col * 66 + offset;
+      const y = row * 32;
+      const shade = 91 + Math.floor(Math.random() * 48);
+      pavingCtx.fillStyle = `rgb(${shade},${Math.max(48, shade - 27)},${Math.max(36, shade - 40)})`;
+      pavingCtx.fillRect(x + 2, y + 2, 62, 28);
+      pavingCtx.fillStyle = 'rgba(255,215,174,.10)';
+      pavingCtx.fillRect(x + 4, y + 4, 58, 2);
+      pavingCtx.strokeStyle = 'rgba(30,22,18,.7)';
+      pavingCtx.strokeRect(x + 2, y + 2, 62, 28);
     }
   }
   const pavingTexture = new THREE.CanvasTexture(pavingCanvas);
@@ -3233,6 +3246,125 @@ function createNewYearCanal() {
   street.position.set(0, -0.15, 0);
   street.receiveShadow = true;
   newYear.group.add(street);
+
+  // Small planted verges break up the hardscape and frame the canal walk.
+  const vergeMat = new THREE.MeshStandardMaterial({ color: 0x526345, roughness: 1 });
+  for (const x of [-10.8, 8.8]) {
+    const verge = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.18, 164), vergeMat);
+    verge.position.set(x, 0.03, 0);
+    verge.receiveShadow = true;
+    newYear.group.add(verge);
+  }
+
+  const flowerColors = [0xffd75e, 0xf6f1df, 0xe8757b, 0xc3a3e8];
+  const flowerStem = new THREE.MeshStandardMaterial({ color: 0x527044, roughness: 0.95 });
+  const flowerHeads = flowerColors.map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.72 }));
+  const stemGeo = new THREE.CylinderGeometry(0.018, 0.025, 0.32, 5);
+  const petalGeo = new THREE.SphereGeometry(0.095, 7, 6);
+  for (const x of [-10.8, 8.8]) {
+    const stems = new THREE.InstancedMesh(stemGeo, flowerStem, 115);
+    const heads = flowerHeads.map(mat => new THREE.InstancedMesh(petalGeo, mat, 115));
+    const dummy = new THREE.Object3D();
+    const counts = flowerColors.map(() => 0);
+    for (let i = 0; i < 115; i++) {
+      const z = -79 + Math.random() * 158;
+      const flowerX = x + (Math.random() - 0.5) * 1.15;
+      const height = 0.22 + Math.random() * 0.28;
+      dummy.position.set(flowerX, 0.14 + height / 2, z);
+      dummy.scale.set(1, height / 0.32, 1);
+      dummy.rotation.set(0, Math.random() * Math.PI, (Math.random() - 0.5) * 0.2);
+      dummy.updateMatrix();
+      stems.setMatrixAt(i, dummy.matrix);
+      const colorIndex = Math.floor(Math.random() * flowerColors.length);
+      dummy.position.set(flowerX, 0.18 + height, z);
+      dummy.scale.setScalar(0.75 + Math.random() * 0.8);
+      dummy.updateMatrix();
+      heads[colorIndex].setMatrixAt(counts[colorIndex]++, dummy.matrix);
+    }
+    stems.instanceMatrix.needsUpdate = true;
+    stems.castShadow = true;
+    newYear.group.add(stems, ...heads);
+    heads.forEach((head, index) => {
+      head.count = counts[index];
+      head.instanceMatrix.needsUpdate = true;
+      newYear.group.add(head);
+    });
+  }
+
+  // Street trees carry warm fairy lights, switched on only for the night ride.
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x59402c, roughness: 0.96 });
+  const canopyMats = [0x476d49, 0x557c50, 0x668753].map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.92 }));
+  const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 3.2, 8);
+  const crownGeo = new THREE.IcosahedronGeometry(1, 1);
+  for (let i = 0; i < 7; i++) {
+    const x = i % 2 ? 8.2 : -10.2;
+    const z = -62 + Math.floor(i / 2) * 19;
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+    trunk.position.y = 1.6;
+    trunk.castShadow = true;
+    tree.add(trunk);
+    for (let c = 0; c < 5; c++) {
+      const crown = new THREE.Mesh(crownGeo, canopyMats[(i + c) % canopyMats.length]);
+      crown.position.set((Math.random() - 0.5) * 2.2, 3.1 + Math.random() * 1.7, (Math.random() - 0.5) * 1.8);
+      crown.scale.set(1.25 + Math.random() * 0.5, 1.15 + Math.random() * 0.65, 1.2 + Math.random() * 0.45);
+      crown.castShadow = true;
+      tree.add(crown);
+    }
+    tree.position.set(x, 0, z);
+    newYear.group.add(tree);
+    newYear.trees.push(tree);
+
+    for (let l = 0; l < 2; l++) {
+      const angle = Math.random() * Math.PI * 2;
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0xffd66b, emissive: 0xffb52e, emissiveIntensity: 0 })
+      );
+      bulb.position.set(Math.cos(angle) * 0.9, 3.25 + Math.random() * 1.05, Math.sin(angle) * 0.8);
+      tree.add(bulb);
+      const glow = new THREE.PointLight(0xffc44d, 0, 11, 2);
+      glow.position.copy(bulb.position);
+      glow.castShadow = false;
+      tree.add(glow);
+      newYear.lightBulbs.push(bulb);
+      newYear.treeLights.push(glow);
+    }
+  }
+
+  // Leaf particles rest in the canopy and drift down in the sunny walk scene.
+  const leafGeo = new THREE.PlaneGeometry(0.34, 0.19);
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0xa2ad55, side: THREE.DoubleSide, roughness: 0.9 });
+  newYear.leafInstances = new THREE.InstancedMesh(leafGeo, leafMat, 54);
+  const leafDummy = new THREE.Object3D();
+  for (let i = 0; i < 54; i++) {
+    const tree = newYear.trees[i % newYear.trees.length];
+    const position = new THREE.Vector3(tree.position.x + (Math.random() - 0.5) * 3, 3.5 + Math.random() * 1.8, tree.position.z + (Math.random() - 0.5) * 3);
+    const state = { x: position.x, y: position.y, z: position.z, speed: 0.45 + Math.random() * 0.75, phase: Math.random() * Math.PI * 2 };
+    newYear.leaves.push(state);
+    leafDummy.position.set(state.x, state.y, state.z);
+    leafDummy.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+    leafDummy.updateMatrix();
+    newYear.leafInstances.setMatrixAt(i, leafDummy.matrix);
+  }
+  newYear.leafInstances.instanceMatrix.needsUpdate = true;
+  newYear.group.add(newYear.leafInstances);
+
+  // A small flock crosses the visible sky during daytime.
+  for (let i = 0; i < 9; i++) {
+    const bird = new THREE.Group();
+    const birdMat = new THREE.MeshStandardMaterial({ color: 0x34434a, roughness: 0.8 });
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.12, 7, 6), birdMat);
+    body.scale.set(1.5, 0.7, 0.75);
+    const leftWing = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.12), birdMat);
+    const rightWing = leftWing.clone();
+    leftWing.position.x = -0.22;
+    rightWing.position.x = 0.22;
+    bird.add(body, leftWing, rightWing);
+    bird.position.set(-18 + Math.random() * 36, 12 + Math.random() * 12, -70 + Math.random() * 140);
+    newYear.group.add(bird);
+    newYear.birds.push({ mesh: bird, leftWing, rightWing, speed: 2 + Math.random() * 2, phase: Math.random() * Math.PI * 2 });
+  }
 
   const waterCanvas = document.createElement('canvas');
   waterCanvas.width = 512;
@@ -3487,8 +3619,15 @@ function startNewYearMap() {
   scene.background = new THREE.Color(0x82c9e8);
   scene.fog = new THREE.Fog(0x82c9e8, 100, 260);
   sunMesh.visible = true;
-  sunLight.intensity = 1.1;
-  ambient.intensity = 0.8;
+  // The key light is deliberately placed camera-right for a warm side-lit street.
+  sunLight.position.set(44, 58, 12);
+  sunLight.target.position.set(0, 0, 0);
+  sunLight.target.updateMatrixWorld();
+  sunMesh.position.copy(sunLight.position);
+  sunLight.intensity = 1.55;
+  ambient.intensity = 0.62;
+  newYear.treeLights.forEach(light => { light.intensity = 0; });
+  newYear.lightBulbs.forEach(bulb => { bulb.material.emissiveIntensity = 0; });
   thirdPerson = false;
   yaw = 0;
   pitch = 0;
@@ -3585,6 +3724,9 @@ function startNewYearBoat() {
   sunMesh.visible = false;
   sunLight.intensity = 0.1;
   ambient.intensity = 0.28;
+  // Fourteen canopy lights make warm pools on the brick walk at night.
+  newYear.treeLights.forEach(light => { light.intensity = 2.2; });
+  newYear.lightBulbs.forEach(bulb => { bulb.material.emissiveIntensity = 2.4; });
   fadeFromBlack(1300);
 
 }
@@ -3674,6 +3816,36 @@ function updateNewYearEffects(delta) {
 
 function updateNewYearScene(delta, timeSeconds) {
   newYear.elapsed += delta;
+  if (newYear.phase === 'walk' && newYear.leafInstances) {
+    const leafDummy = updateNewYearScene.leafDummy || (updateNewYearScene.leafDummy = new THREE.Object3D());
+    newYear.leaves.forEach((leaf, index) => {
+      leaf.phase += delta * 1.6;
+      leaf.y -= leaf.speed * delta;
+      leaf.x += Math.sin(leaf.phase) * delta * 0.45;
+      leaf.z += Math.cos(leaf.phase * 0.7) * delta * 0.24;
+      if (leaf.y < 0.18) {
+        const tree = newYear.trees[index % newYear.trees.length];
+        leaf.x = tree.position.x + (Math.random() - 0.5) * 3;
+        leaf.y = 4.0 + Math.random() * 1.5;
+        leaf.z = tree.position.z + (Math.random() - 0.5) * 3;
+      }
+      leafDummy.position.set(leaf.x, leaf.y, leaf.z);
+      leafDummy.rotation.set(leaf.phase, leaf.phase * 0.8, Math.sin(leaf.phase) * 0.9);
+      leafDummy.scale.setScalar(0.75 + (Math.sin(leaf.phase * 1.3) + 1) * 0.18);
+      leafDummy.updateMatrix();
+      newYear.leafInstances.setMatrixAt(index, leafDummy.matrix);
+    });
+    newYear.leafInstances.instanceMatrix.needsUpdate = true;
+  }
+  if (newYear.phase === 'walk') {
+    newYear.birds.forEach((bird, index) => {
+      bird.mesh.position.x += bird.speed * delta;
+      if (bird.mesh.position.x > 22) bird.mesh.position.x = -22;
+      const flap = Math.sin(timeSeconds * 9 + bird.phase + index) * 0.42;
+      bird.leftWing.rotation.z = flap;
+      bird.rightWing.rotation.z = -flap;
+    });
+  }
   newYear.boats.forEach((boat, index) => {
     boat.position.z += delta * (index % 2 ? -2.0 : 1.45);
     if (boat.position.z > 85) boat.position.z = -85;
