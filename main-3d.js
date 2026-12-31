@@ -3354,20 +3354,30 @@ function createNewYearCanal() {
   // Street trees carry warm fairy lights, switched on only for the night ride.
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x59402c, roughness: 0.96 });
   const canopyMats = [0x476d49, 0x557c50, 0x668753].map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.92 }));
-  const trunkGeo = new THREE.CylinderGeometry(0.22, 0.34, 3.2, 8);
+  const trunkGeo = new THREE.CylinderGeometry(0.32, 0.48, 5.2, 9);
+  const branchGeo = new THREE.CylinderGeometry(0.1, 0.2, 2.65, 7);
   const crownGeo = new THREE.IcosahedronGeometry(1, 1);
   for (let i = 0; i < 7; i++) {
     const x = i % 2 ? 8.2 : -10.2;
     const z = -62 + Math.floor(i / 2) * 19;
     const tree = new THREE.Group();
     const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-    trunk.position.y = 1.6;
+    trunk.position.y = 2.6;
     trunk.castShadow = true;
     tree.add(trunk);
-    for (let c = 0; c < 5; c++) {
+    for (let b = 0; b < 7; b++) {
+      const angle = (b / 7) * Math.PI * 2 + i * 0.37;
+      const branch = new THREE.Mesh(branchGeo, trunkMat);
+      branch.position.set(Math.cos(angle) * 0.62, 2.55 + (b % 3) * 0.68, Math.sin(angle) * 0.62);
+      branch.rotation.z = -Math.cos(angle) * 0.82;
+      branch.rotation.x = Math.sin(angle) * 0.82;
+      branch.castShadow = true;
+      tree.add(branch);
+    }
+    for (let c = 0; c < 8; c++) {
       const crown = new THREE.Mesh(crownGeo, canopyMats[(i + c) % canopyMats.length]);
-      crown.position.set((Math.random() - 0.5) * 2.2, 3.1 + Math.random() * 1.7, (Math.random() - 0.5) * 1.8);
-      crown.scale.set(1.25 + Math.random() * 0.5, 1.15 + Math.random() * 0.65, 1.2 + Math.random() * 0.45);
+      crown.position.set((Math.random() - 0.5) * 3.4, 5.25 + (c % 3) * 0.9 + Math.random() * 0.6, (Math.random() - 0.5) * 3.0);
+      crown.scale.set(1.65 + Math.random() * 0.6, 1.55 + Math.random() * 0.65, 1.6 + Math.random() * 0.55);
       crown.castShadow = true;
       tree.add(crown);
     }
@@ -3381,7 +3391,7 @@ function createNewYearCanal() {
         new THREE.SphereGeometry(0.11, 8, 8),
         new THREE.MeshStandardMaterial({ color: 0xffd66b, emissive: 0xffb52e, emissiveIntensity: 0 })
       );
-      bulb.position.set(Math.cos(angle) * 0.9, 3.25 + Math.random() * 1.05, Math.sin(angle) * 0.8);
+      bulb.position.set(Math.cos(angle) * 1.5, 5.6 + Math.random() * 2.1, Math.sin(angle) * 1.3);
       tree.add(bulb);
       const glow = new THREE.PointLight(0xffc44d, 0, 11, 2);
       glow.position.copy(bulb.position);
@@ -3399,7 +3409,7 @@ function createNewYearCanal() {
   const leafDummy = new THREE.Object3D();
   for (let i = 0; i < 54; i++) {
     const tree = newYear.trees[i % newYear.trees.length];
-    const position = new THREE.Vector3(tree.position.x + (Math.random() - 0.5) * 3, 3.5 + Math.random() * 1.8, tree.position.z + (Math.random() - 0.5) * 3);
+    const position = new THREE.Vector3(tree.position.x + (Math.random() - 0.5) * 4.5, 5.5 + Math.random() * 3.0, tree.position.z + (Math.random() - 0.5) * 4.0);
     const state = { x: position.x, y: position.y, z: position.z, speed: 0.45 + Math.random() * 0.75, phase: Math.random() * Math.PI * 2 };
     newYear.leaves.push(state);
     leafDummy.position.set(state.x, state.y, state.z);
@@ -3883,7 +3893,7 @@ function updateNewYearScene(delta, timeSeconds) {
       if (leaf.y < 0.18) {
         const tree = newYear.trees[index % newYear.trees.length];
         leaf.x = tree.position.x + (Math.random() - 0.5) * 3;
-        leaf.y = 4.0 + Math.random() * 1.5;
+        leaf.y = 5.8 + Math.random() * 2.8;
         leaf.z = tree.position.z + (Math.random() - 0.5) * 3;
       }
       leafDummy.position.set(leaf.x, leaf.y, leaf.z);
