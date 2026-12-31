@@ -161,6 +161,29 @@ let finalTimer = 0;
 let finalLetterShown = false;
 let finalTypeTimer = null;
 let finalLetterAutoHideTimer = null;
+let finalNextYearPromptShown = false;
+
+const newYear = {
+  active: false,
+  phase: 'walk',
+  group: null,
+  bench: null,
+  waypoint: null,
+  boy: null,
+  cats: [],
+  boats: [],
+  lanterns: [],
+  fireworkPoints: null,
+  fireworkParticles: [],
+  elapsed: 0,
+  effectsElapsed: 0,
+  messageElapsed: 0,
+  promptShown: false,
+  messageShown: false,
+  replayShown: false,
+  sitPromptShown: false
+};
+let newYearGreeting = null;
 
 let heartsCollected = 0;
 let levelStartTime = 0;
@@ -2166,6 +2189,30 @@ function clearFallingPetals() {
 }
 
 function resetToForest() {
+  newYear.active = false;
+  newYear.phase = 'walk';
+  newYear.elapsed = 0;
+  newYear.effectsElapsed = 0;
+  newYear.messageElapsed = 0;
+  newYear.promptShown = false;
+  newYear.messageShown = false;
+  newYear.replayShown = false;
+  newYear.sitPromptShown = false;
+  if (newYear.group) newYear.group.visible = false;
+  newYear.cats.forEach((cat) => {
+    cat.mesh.visible = false;
+  });
+  newYear.lanterns.forEach((lantern) => {
+    if (lantern.parent) lantern.parent.remove(lantern);
+  });
+  newYear.lanterns = [];
+  newYear.fireworkParticles = [];
+  if (newYear.fireworkPoints) {
+    newYear.fireworkPoints.geometry.setDrawRange(0, 0);
+  }
+  if (newYearGreeting) newYearGreeting.style.display = 'none';
+  finalNextYearPromptShown = false;
+
   inIstanbul = false;
   if (istanbulGroup) istanbulGroup.visible = false;
   if (starField) starField.visible = false;
@@ -2592,10 +2639,6 @@ function startLanternShow() {
   lanternShowActive = true;
   lanternShowDone = false;
   lanternShowTimer = LANTERN_DURATION;
-  if (!finalPending && !finalLetterShown) {
-    finalPending = true;
-    finalTimer = 7;
-  }
 
   lanternSound.currentTime = 0;
   lanternSound.play().catch(() => {});
@@ -2907,6 +2950,7 @@ const clock = new THREE.Clock();
 function showFinalLetter() {
   finalLetterShown = true;
   finalPending = false;
+  finalNextYearPromptShown = false;
   if (finalTypeTimer) clearInterval(finalTypeTimer);
   if (finalLetterAutoHideTimer) clearTimeout(finalLetterAutoHideTimer);
   if (pointerLocked) document.exitPointerLock();
@@ -2939,19 +2983,591 @@ I love you Tanu. I always will
     if (idx > text.length && finalTypeTimer) {
       clearInterval(finalTypeTimer);
       finalTypeTimer = null;
+      showNextYearPrompt();
     }
   }, speed);
 
-  finalLetterAutoHideTimer = setTimeout(() => {
-    if (finalTypeTimer) {
-      clearInterval(finalTypeTimer);
-      finalTypeTimer = null;
-    }
-    overlay.style.display = 'none';
-    finalLetterAutoHideTimer = null;
-  }, 20000);
-
   fadeFromBlack(900);
+}
+
+function showNextYearPrompt() {
+  if (finalNextYearPromptShown) return;
+  finalNextYearPromptShown = true;
+
+  const prompt = document.createElement('div');
+  prompt.style.cssText = [
+    'margin:18px auto 0',
+    'padding:14px 16px',
+    'max-width:380px',
+    'border:1px solid rgba(255,220,150,.65)',
+    'border-radius:12px',
+    'background:rgba(34,24,33,.88)',
+    'color:#fff3dc',
+    'font:18px VT323,monospace',
+    'text-align:center'
+  ].join(';');
+  prompt.innerHTML = `
+    <div style="font-size:28px;line-height:1.1">✨</div>
+    <strong>Wait... the game is not over yet!</strong>
+    <div style="margin-top:5px">Want to go into the next year?</div>
+    <button id="goNextYearBtn" style="margin-top:10px">Yes, let's go!</button>
+  `;
+  overlayContent.appendChild(prompt);
+  prompt.querySelector('#goNextYearBtn').onclick = startNewYearMap;
+}
+
+function makeNewYearHouse(x, z, color, isCafe = false) {
+  const house = new THREE.Group();
+  const wall = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
+  const roof = new THREE.MeshStandardMaterial({ color: 0x392c2b, roughness: 0.95 });
+  const windowMat = new THREE.MeshStandardMaterial({
+    color: 0xffd995,
+    emissive: isCafe ? 0xff9d42 : 0x000000,
+    emissiveIntensity: isCafe ? 0.65 : 0
+  });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(8, 10, 9), wall);
+  body.position.y = 5;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  house.add(body);
+
+  // Two sloped roof pieces give each block a recognizable Dutch gable.
+  const roofLeft = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.45, 9.5), roof);
+  roofLeft.position.set(-2.0, 10.8, 0);
+  roofLeft.rotation.z = -0.58;
+  const roofRight = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.45, 9.5), roof);
+  roofRight.position.set(2.0, 10.8, 0);
+  roofRight.rotation.z = 0.58;
+  house.add(roofLeft, roofRight);
+
+  for (const zOffset of [-2.7, 2.7]) {
+    const window = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.1, 0.12), windowMat);
+    window.position.set(0, 6.7, zOffset > 0 ? 4.56 : -4.56);
+    house.add(window);
+    const cross = new THREE.Mesh(
+      new THREE.BoxGeometry(1.55, 0.12, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0x513b31 })
+    );
+    cross.position.copy(window.position);
+    cross.position.z += zOffset > 0 ? 0.08 : -0.08;
+    house.add(cross);
+  }
+
+  if (isCafe) {
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 0.28, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0xb34343 })
+    );
+    awning.position.set(0, 3.9, 5.0);
+    house.add(awning);
+    const sign = createNeonSignFont('CANAL CAFE', '#ffe4a6', 'bold 25px Calibri');
+    sign.position.set(0, 4.7, 5.08);
+    house.add(sign);
+  }
+
+  house.position.set(x, 0, z);
+  newYear.group.add(house);
+}
+
+function makeNewYearBoat(z, color = 0x8c4c32) {
+  const boat = new THREE.Group();
+  const hull = new THREE.Mesh(
+    new THREE.BoxGeometry(4.4, 0.75, 8),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.55 })
+  );
+  hull.position.y = 0.7;
+  hull.castShadow = true;
+  boat.add(hull);
+
+  const cabin = new THREE.Mesh(
+    new THREE.BoxGeometry(2.5, 1.3, 2.6),
+    new THREE.MeshStandardMaterial({ color: 0xd0a66f, roughness: 0.75 })
+  );
+  cabin.position.set(0, 1.65, 0.3);
+  boat.add(cabin);
+
+  const windowMat = new THREE.MeshStandardMaterial({
+    color: 0xffd987,
+    emissive: 0xffa53a,
+    emissiveIntensity: 0.9
+  });
+  [-0.75, 0.75].forEach((x) => {
+    const window = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.5, 0.08), windowMat);
+    window.position.set(x, 1.7, 1.64);
+    boat.add(window);
+  });
+
+  boat.position.set(18.5, 0, z);
+  newYear.group.add(boat);
+  newYear.boats.push(boat);
+  return boat;
+}
+
+function createNewYearCanal() {
+  if (newYear.group) return;
+  newYear.group = new THREE.Group();
+
+  const street = new THREE.Mesh(
+    new THREE.BoxGeometry(25, 0.25, 170),
+    new THREE.MeshStandardMaterial({ color: 0x5b5753, roughness: 1 })
+  );
+  street.position.set(0, -0.15, 0);
+  street.receiveShadow = true;
+  newYear.group.add(street);
+
+  const canal = new THREE.Mesh(
+    new THREE.BoxGeometry(16, 0.5, 170),
+    new THREE.MeshStandardMaterial({
+      color: 0x358ba6,
+      roughness: 0.22,
+      metalness: 0.18,
+      emissive: 0x0b2637,
+      emissiveIntensity: 0.18
+    })
+  );
+  canal.position.set(20.5, -0.35, 0);
+  newYear.group.add(canal);
+
+  const oppositeBank = new THREE.Mesh(
+    new THREE.BoxGeometry(8, 0.5, 170),
+    new THREE.MeshStandardMaterial({ color: 0x77716b, roughness: 0.95 })
+  );
+  oppositeBank.position.set(33, -0.15, 0);
+  newYear.group.add(oppositeBank);
+
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x202c2e, metalness: 0.45 });
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.8, 165), railMat);
+  rail.position.set(11.9, 0.35, 0);
+  newYear.group.add(rail);
+  for (let z = -80; z <= 80; z += 5) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.1, 0.18), railMat);
+    post.position.set(11.9, 0.25, z);
+    newYear.group.add(post);
+  }
+
+  for (let i = 0; i < 10; i++) {
+    const z = -68 + i * 15;
+    makeNewYearHouse(36, z, [0xb7604d, 0xd09b5f, 0x6d8e92, 0x9f5149][i % 4], i % 3 === 0);
+    if (i % 2 === 0) makeNewYearHouse(-20, z + 6, [0xb36a51, 0xd2a15f, 0x82999a][i % 3], i % 4 === 0);
+  }
+
+  // A small wooden bench beside the canal is the first waypoint.
+  const bench = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: 0x684329, roughness: 0.85 });
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.18, 0.75), wood);
+  seat.position.y = 0.85;
+  bench.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.95, 0.16), wood);
+  back.position.set(0, 1.35, -0.3);
+  bench.add(back);
+  for (const x of [-1.1, 1.1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 0.55), wood);
+    leg.position.set(x, 0.42, 0);
+    bench.add(leg);
+  }
+  bench.position.set(2.5, 0, -18);
+  newYear.group.add(bench);
+  newYear.bench = bench;
+
+  newYear.waypoint = new THREE.Group();
+  const arrowStem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.08, 1.45, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffdf55, emissive: 0x8a5d00, emissiveIntensity: 0.7 })
+  );
+  arrowStem.position.y = 1.6;
+  const arrowHead = new THREE.Mesh(
+    new THREE.ConeGeometry(0.5, 0.85, 4),
+    new THREE.MeshStandardMaterial({ color: 0xffdf55, emissive: 0x8a5d00, emissiveIntensity: 0.7 })
+  );
+  arrowHead.rotation.z = Math.PI;
+  arrowHead.position.y = 0.55;
+  newYear.waypoint.add(arrowStem, arrowHead);
+  newYear.waypoint.position.set(2.5, 3.2, -18);
+  newYear.group.add(newYear.waypoint);
+
+  // Canal lamps and moving boats make the daytime map feel alive.
+  for (let z = -65; z <= 65; z += 22) {
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.09, 0.12, 4.2, 8),
+      new THREE.MeshStandardMaterial({ color: 0x253034 })
+    );
+    pole.position.set(7.5, 2.1, z);
+    newYear.group.add(pole);
+    const lamp = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffe6a3, emissive: 0xffb84d, emissiveIntensity: 0.35 })
+    );
+    lamp.position.set(7.5, 4.25, z);
+    newYear.group.add(lamp);
+  }
+  makeNewYearBoat(-46, 0x8d4e35);
+  makeNewYearBoat(5, 0x345f72);
+  makeNewYearBoat(54, 0x9a6940);
+
+  const black = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.82 });
+  const hood = new THREE.MeshStandardMaterial({ color: 0x08090b, roughness: 0.92 });
+  const darkJeans = new THREE.MeshStandardMaterial({ color: 0x202327, roughness: 0.9 });
+  newYear.boy = createHumanoid({ shirt: black, pants: darkJeans, hair: hood, skin: skinMat, shoes: shoeMat });
+  const hoodBack = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), hood);
+  hoodBack.scale.set(1, 1.1, 0.6);
+  hoodBack.position.set(0, 1.59, -0.17);
+  newYear.boy.add(hoodBack);
+  const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.29, 0.14, 12), hood);
+  capTop.position.set(0, 1.8, 0.02);
+  const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 0.32), hood);
+  capBrim.position.set(0, 1.74, 0.22);
+  newYear.boy.add(capTop, capBrim);
+  newYear.boy.visible = false;
+  newYear.group.add(newYear.boy);
+
+  const riderPink = new THREE.MeshStandardMaterial({ color: 0xff4d8d, roughness: 0.8 });
+  newYear.rider = createHumanoid({ shirt: riderPink, pants: darkJeans, hair: hairMat, skin: skinMat, shoes: shoeMat });
+  newYear.rider.visible = false;
+  newYear.group.add(newYear.rider);
+
+  const boat = new THREE.Group();
+  const hull = new THREE.Mesh(
+    new THREE.BoxGeometry(4.8, 0.75, 10),
+    new THREE.MeshStandardMaterial({ color: 0x542f29, roughness: 0.55 })
+  );
+  hull.position.y = 0.55;
+  hull.castShadow = true;
+  boat.add(hull);
+  const gunwale = new THREE.Mesh(
+    new THREE.BoxGeometry(4.9, 0.16, 10.1),
+    new THREE.MeshStandardMaterial({ color: 0xc18a52 })
+  );
+  gunwale.position.y = 0.98;
+  boat.add(gunwale);
+  newYear.rideBoat = boat;
+  newYear.group.add(boat);
+  boat.visible = false;
+
+  // Seven of the existing detailed cats join the canal walk.
+  const firstNewCat = cats.length;
+  for (let i = 0; i < 7; i++) createCat(-6 + (i % 4) * 3.5, 13 + Math.floor(i / 4) * 4, i < 4);
+  newYear.cats = cats.splice(firstNewCat);
+  newYear.cats.forEach((cat) => {
+    cat.mesh.visible = false;
+    newYear.group.add(cat.mesh);
+  });
+
+  const positions = new Float32Array(1800 * 3);
+  const colors = new Float32Array(1800 * 3);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setDrawRange(0, 0);
+  const points = new THREE.Points(
+    geometry,
+    new THREE.PointsMaterial({ size: 0.55, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false })
+  );
+  newYear.fireworkPoints = points;
+  newYear.group.add(points);
+
+  scene.add(newYear.group);
+  newYear.group.visible = false;
+}
+
+function startNewYearMap() {
+  if (pointerLocked) document.exitPointerLock();
+  stopLevel1Audio();
+  lanternSound.pause();
+  lanternSound.currentTime = 0;
+  if (finalTypeTimer) clearInterval(finalTypeTimer);
+  if (finalLetterAutoHideTimer) clearTimeout(finalLetterAutoHideTimer);
+  overlay.style.display = 'none';
+
+  createNewYearCanal();
+  if (newYear.boy.parent === newYear.rideBoat) {
+    newYear.rideBoat.remove(newYear.boy);
+    newYear.group.add(newYear.boy);
+  }
+  if (newYear.rider.parent === newYear.rideBoat) {
+    newYear.rideBoat.remove(newYear.rider);
+    newYear.group.add(newYear.rider);
+  }
+  setWorldVisible(false);
+  if (istanbulGroup) istanbulGroup.visible = false;
+  if (starField) starField.visible = false;
+  newYear.group.visible = true;
+  newYear.cats.forEach((cat) => {
+    cat.mesh.visible = true;
+    cat.mesh.position.set(-7 + Math.random() * 14, 0, 12 + Math.random() * 16);
+    cat.mode = Math.random() < 0.55 ? 'follow' : 'wander';
+    cat.timer = 1 + Math.random() * 2;
+  });
+
+  newYear.active = true;
+  newYear.phase = 'walk';
+  newYear.elapsed = 0;
+  newYear.effectsElapsed = 0;
+  newYear.messageElapsed = 0;
+  newYear.promptShown = false;
+  newYear.messageShown = false;
+  newYear.replayShown = false;
+  newYear.sitPromptShown = false;
+  newYear.fireworkParticles = [];
+  newYear.lanterns.forEach((lantern) => scene.remove(lantern));
+  newYear.lanterns = [];
+  newYear.boy.visible = false;
+  newYear.rideBoat.visible = false;
+  newYear.rider.visible = false;
+  newYear.waypoint.visible = true;
+
+  inIstanbul = true;
+  scene.background = new THREE.Color(0x82c9e8);
+  scene.fog = new THREE.Fog(0x82c9e8, 100, 260);
+  sunMesh.visible = true;
+  sunLight.intensity = 1.1;
+  ambient.intensity = 0.8;
+  thirdPerson = true;
+  yaw = 0;
+  pitch = -0.05;
+  player.position.set(0, PLAYER_HEIGHT / 2, 42);
+  player.velocity.set(0, 0, 0);
+  player.onGround = true;
+  playerMesh.visible = true;
+  playerMesh.scale.set(1, 1, 1);
+  shadowDisc.visible = true;
+  paused = false;
+  hudText.textContent = 'Netherlands Canal | Follow the arrow to the bench';
+  updateCamera();
+  renderer.domElement.requestPointerLock();
+}
+
+function updateNewYearCats(delta, timeSeconds) {
+  newYear.cats.forEach((cat, index) => {
+    if (newYear.phase === 'walk' && cat.mode === 'follow') {
+      cat.target.copy(player.position).add(cat.followOffset);
+      cat.target.y = 0;
+    } else if (newYear.phase === 'boyApproach') {
+      cat.target.set(player.position.x + Math.sin(index + timeSeconds) * 2, 0, player.position.z + Math.cos(index + timeSeconds) * 2);
+    } else if (cat.mode === 'wander') {
+      cat.timer -= delta;
+      if (cat.timer <= 0 || cat.mesh.position.distanceTo(cat.target) < 0.8) {
+        cat.target.set(-8 + Math.random() * 16, 0, -35 + Math.random() * 50);
+        cat.timer = 2 + Math.random() * 3;
+      }
+    }
+
+    const direction = cat.target.clone().sub(cat.mesh.position);
+    direction.y = 0;
+    if (direction.length() > 0.1) {
+      direction.normalize();
+      cat.mesh.position.addScaledVector(direction, cat.speed * delta);
+      cat.mesh.rotation.y = Math.atan2(direction.x, direction.z);
+    }
+    cat.mesh.position.y = cat.mood === 'jumpy' ? Math.abs(Math.sin(timeSeconds * 5 + cat.bob)) * 0.32 : 0;
+    cat.tail.rotation.y = Math.sin(timeSeconds * 6 + index) * 0.6;
+  });
+}
+
+function showNewYearQuestion() {
+  if (newYear.promptShown) return;
+  newYear.promptShown = true;
+  newYear.phase = 'question';
+  paused = true;
+  showMessage('A little question...', 'Wanna go into the new year together?', 'Yes!', startNewYearBoat);
+}
+
+function startNewYearBoyApproach() {
+  overlay.style.display = 'none';
+  paused = false;
+  player.position.set(2.5, PLAYER_HEIGHT * 0.65 / 2, -18);
+  player.velocity.set(0, 0, 0);
+  playerMesh.position.copy(player.position);
+  playerMesh.scale.y = 0.65;
+  newYear.phase = 'boyApproach';
+  newYear.waypoint.visible = false;
+  newYear.boy.visible = true;
+  newYear.boy.position.set(-9, 0, -24);
+  newYear.boy.rotation.y = Math.PI / 2;
+}
+
+function startNewYearBoat() {
+  overlay.style.display = 'none';
+  paused = false;
+  newYear.phase = 'boat';
+  newYear.elapsed = 0;
+  newYear.effectsElapsed = 0;
+  newYear.messageElapsed = 0;
+  newYear.messageShown = false;
+  newYear.boy.visible = false;
+  newYear.cats.forEach((cat) => (cat.mesh.visible = false));
+  newYear.waypoint.visible = false;
+  newYear.rideBoat.visible = true;
+  newYear.rider.visible = true;
+  newYear.group.remove(newYear.rider, newYear.boy);
+  newYear.rideBoat.add(newYear.rider, newYear.boy);
+  newYear.rider.position.set(-0.9, 1.0, 0.4);
+  newYear.rider.rotation.y = Math.PI;
+  newYear.boy.position.set(0.9, 1.0, -0.3);
+  newYear.boy.rotation.y = Math.PI;
+  newYear.rideBoat.position.set(18.5, 0, -20);
+  player.position.set(18.5, PLAYER_HEIGHT / 2, -20);
+  newYear.boy.visible = true;
+  playerMesh.visible = false;
+  shadowDisc.visible = false;
+
+  scene.background = new THREE.Color(0x061124);
+  scene.fog = new THREE.Fog(0x061124, 35, 180);
+  sunMesh.visible = false;
+  sunLight.intensity = 0.1;
+  ambient.intensity = 0.28;
+  fadeFromBlack(1300);
+
+  newYearGreeting = document.getElementById('newYearGreeting');
+  if (!newYearGreeting) {
+    newYearGreeting = document.createElement('div');
+    newYearGreeting.id = 'newYearGreeting';
+    newYearGreeting.textContent = 'Happy New Year, my love!!';
+    newYearGreeting.style.cssText = [
+      'position:fixed', 'z-index:2', 'top:22%', 'left:50%',
+      'transform:translate(-50%,-50%) scale(.8)',
+      'width:min(92vw,1000px)', 'text-align:center',
+      'font:700 clamp(38px,7vw,88px) Georgia,serif',
+      'color:#fff4c9', 'text-shadow:0 0 8px #fff,0 0 24px #ffb347,0 0 48px #ff3b64',
+      'opacity:0', 'transition:opacity 1.2s ease,transform 1.2s ease',
+      'pointer-events:none'
+    ].join(';');
+    document.body.appendChild(newYearGreeting);
+  }
+  newYearGreeting.style.display = 'block';
+  newYearGreeting.style.opacity = '0';
+}
+
+function spawnNewYearFirework() {
+  const center = new THREE.Vector3(
+    8 + Math.random() * 28,
+    15 + Math.random() * 17,
+    -55 + Math.random() * 90
+  );
+  const palette = [new THREE.Color(0xff486a), new THREE.Color(0xffdd66), new THREE.Color(0x62e6ff), new THREE.Color(0xff8be8), new THREE.Color(0xffffff)];
+  const color = palette[Math.floor(Math.random() * palette.length)];
+  for (let i = 0; i < 48; i++) {
+    const direction = new THREE.Vector3(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1).normalize();
+    newYear.fireworkParticles.push({
+      position: center.clone(),
+      velocity: direction.multiplyScalar(3 + Math.random() * 5),
+      life: 1.5 + Math.random() * 1.2,
+      color
+    });
+  }
+}
+
+function spawnNewYearLantern() {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.75, 8), lanternPaperMat);
+  group.add(body);
+  const glow = new THREE.Sprite(lanternGlowMat.clone());
+  glow.scale.set(2.3, 2.3, 1);
+  group.add(glow);
+  group.position.set(10 + Math.random() * 5, 1 + Math.random(), -55 + Math.random() * 100);
+  newYear.group.add(group);
+  newYear.lanterns.push(group);
+}
+
+function updateNewYearEffects(delta) {
+  newYear.effectsElapsed += delta;
+  if (Math.random() < delta * 3.0) spawnNewYearFirework();
+  if (Math.random() < delta * 2.6) spawnNewYearLantern();
+
+  for (let i = newYear.fireworkParticles.length - 1; i >= 0; i--) {
+    const particle = newYear.fireworkParticles[i];
+    particle.velocity.y -= 2.2 * delta;
+    particle.position.addScaledVector(particle.velocity, delta);
+    particle.life -= delta;
+    if (particle.life <= 0) newYear.fireworkParticles.splice(i, 1);
+  }
+
+  const positions = newYear.fireworkPoints.geometry.attributes.position.array;
+  const colors = newYear.fireworkPoints.geometry.attributes.color.array;
+  const count = Math.min(newYear.fireworkParticles.length, positions.length / 3);
+  for (let i = 0; i < count; i++) {
+    const p = newYear.fireworkParticles[i];
+    positions[i * 3] = p.position.x;
+    positions[i * 3 + 1] = p.position.y;
+    positions[i * 3 + 2] = p.position.z;
+    colors[i * 3] = p.color.r;
+    colors[i * 3 + 1] = p.color.g;
+    colors[i * 3 + 2] = p.color.b;
+  }
+  newYear.fireworkPoints.geometry.attributes.position.needsUpdate = true;
+  newYear.fireworkPoints.geometry.attributes.color.needsUpdate = true;
+  newYear.fireworkPoints.geometry.setDrawRange(0, count);
+
+  newYear.lanterns.forEach((lantern) => {
+    lantern.position.y += delta * 1.15;
+    lantern.position.x += Math.sin(newYear.effectsElapsed + lantern.position.z) * delta * 0.25;
+  });
+  newYear.lanterns = newYear.lanterns.filter((lantern) => {
+    if (lantern.position.y < 55) return true;
+    newYear.group.remove(lantern);
+    lantern.traverse((node) => {
+      if (node.material && node.material !== lanternPaperMat) node.material.dispose();
+    });
+    return false;
+  });
+}
+
+function updateNewYearScene(delta, timeSeconds) {
+  newYear.elapsed += delta;
+  newYear.boats.forEach((boat, index) => {
+    boat.position.z += delta * (index % 2 ? -2.0 : 1.45);
+    if (boat.position.z > 85) boat.position.z = -85;
+    if (boat.position.z < -85) boat.position.z = 85;
+  });
+  updateNewYearCats(delta, timeSeconds);
+
+  if (newYear.phase === 'walk') {
+    if (!paused) updatePlayer(delta);
+    updateCamera();
+    hudText.textContent = 'Netherlands Canal | Follow the golden arrow to the bench';
+    newYear.waypoint.position.y = 3.2 + Math.sin(timeSeconds * 2.5) * 0.22;
+    const distance = Math.hypot(player.position.x - 2.5, player.position.z + 18);
+    if (distance < 3.4) {
+      hudText.textContent = 'Press E to sit on the bench';
+      if (!newYear.sitPromptShown) {
+        newYear.sitPromptShown = true;
+        paused = true;
+        showMessage('You found the bench', 'Take a seat by the canal?', 'Sit down', startNewYearBoyApproach);
+      }
+    }
+  } else if (newYear.phase === 'boyApproach') {
+    hudText.textContent = 'A familiar face is walking over...';
+    const target = new THREE.Vector3(2.5, 0, -21);
+    const distance = moveToward(newYear.boy, target, 2.0, delta);
+    if (distance < 1.8) showNewYearQuestion();
+  } else if (newYear.phase === 'boat') {
+    newYear.rideBoat.position.z -= delta * 1.7;
+    newYear.rideBoat.position.y = Math.sin(timeSeconds * 1.7) * 0.12;
+    player.position.set(newYear.rideBoat.position.x, PLAYER_HEIGHT / 2, newYear.rideBoat.position.z);
+    hudText.textContent = 'A quiet boat ride into the new year...';
+
+    // Let the couple settle into the night ride before launching the show.
+    if (newYear.elapsed >= 4.5) {
+      updateNewYearEffects(delta);
+      if (newYear.effectsElapsed >= 10 && !newYear.messageShown) {
+        newYear.messageShown = true;
+        newYearGreeting.style.opacity = '1';
+        newYearGreeting.style.transform = 'translate(-50%,-50%) scale(1)';
+      }
+      if (newYear.messageShown) newYear.messageElapsed += delta;
+      if (newYear.messageElapsed >= 6 && !newYear.replayShown) {
+        newYear.replayShown = true;
+        showMessage('One more adventure?', 'Happy New Year, my love!', 'Play again', () => {
+          overlay.style.display = 'none';
+          if (newYearGreeting) newYearGreeting.style.display = 'none';
+          resetToForest();
+          level = 1;
+          startStage();
+          renderer.domElement.requestPointerLock();
+        });
+      }
+    }
+  }
 }
 
 function handleStageCompletion() {
@@ -2965,10 +3581,7 @@ function handleStageCompletion() {
       renderer.domElement.requestPointerLock();
     });
   } else {
-    if (!finalPending && !finalLetterShown) {
-      finalPending = true;
-      finalTimer = 7;
-    }
+    // The final letter is shown after the complete lantern show in animate().
   }
 }
 
@@ -2980,6 +3593,13 @@ function animate() {
   const levelTime = elapsed - levelStartTime;
 
   if (introLetterActive) {
+    renderer.render(scene, camera);
+    return;
+  }
+
+  if (newYear.active) {
+    updateNewYearScene(delta, elapsed);
+    if (newYear.phase !== 'walk') updateCamera();
     renderer.render(scene, camera);
     return;
   }
