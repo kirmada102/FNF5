@@ -172,7 +172,8 @@ const newYear = {
   boy: null,
   cats: [],
   boats: [],
-  lanterns: [],
+  scenery: [],
+  stars: null,
   fireworkPoints: null,
   fireworkParticles: [],
   elapsed: 0,
@@ -183,7 +184,9 @@ const newYear = {
   replayShown: false,
   sitPromptShown: false
 };
-let newYearGreeting = null;
+let newYearMessagePoints = null;
+let mapDragLook = null;
+let newYearGuide = null;
 
 let heartsCollected = 0;
 let levelStartTime = 0;
@@ -383,6 +386,10 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.domElement.style.position = 'fixed';
+renderer.domElement.style.inset = '0';
+renderer.domElement.style.width = '100vw';
+renderer.domElement.style.height = '100vh';
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -1975,6 +1982,23 @@ renderer.domElement.addEventListener('click', () => {
   if (!pointerLocked) renderer.domElement.requestPointerLock();
 });
 
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  if (!newYear.active || pointerLocked || !['walk', 'boat'].includes(newYear.phase)) return;
+  mapDragLook = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  renderer.domElement.setPointerCapture(event.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', (event) => {
+  if (!mapDragLook || mapDragLook.id !== event.pointerId) return;
+  yaw -= (event.clientX - mapDragLook.x) * 0.006;
+  pitch = Math.max(-1.0, Math.min(1.0, pitch - (event.clientY - mapDragLook.y) * 0.006));
+  mapDragLook.x = event.clientX;
+  mapDragLook.y = event.clientY;
+  updateCamera();
+});
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach((type) => {
+  renderer.domElement.addEventListener(type, () => (mapDragLook = null));
+});
+
 document.addEventListener('pointerlockchange', () => {
   pointerLocked = document.pointerLockElement === renderer.domElement;
   overlay.style.display = pointerLocked ? 'none' : 'flex';
@@ -2202,15 +2226,17 @@ function resetToForest() {
   newYear.cats.forEach((cat) => {
     cat.mesh.visible = false;
   });
-  newYear.lanterns.forEach((lantern) => {
-    if (lantern.parent) lantern.parent.remove(lantern);
-  });
-  newYear.lanterns = [];
   newYear.fireworkParticles = [];
   if (newYear.fireworkPoints) {
     newYear.fireworkPoints.geometry.setDrawRange(0, 0);
   }
-  if (newYearGreeting) newYearGreeting.style.display = 'none';
+  if (newYearMessagePoints) {
+    camera.remove(newYearMessagePoints);
+    newYearMessagePoints.geometry.dispose();
+    newYearMessagePoints.material.dispose();
+    newYearMessagePoints = null;
+  }
+  if (newYearGuide) newYearGuide.style.display = 'none';
   finalNextYearPromptShown = false;
 
   inIstanbul = false;
@@ -3098,6 +3124,21 @@ function makeNewYearBoat(z, color = 0x8c4c32) {
     boat.add(window);
   });
 
+  const flagPole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.055, 3.2, 8),
+    new THREE.MeshStandardMaterial({ color: 0xe9e3d4, metalness: 0.5 })
+  );
+  flagPole.position.set(0, 3.0, -3.2);
+  boat.add(flagPole);
+  [0xc8102e, 0xffffff, 0x003da5].forEach((color, index) => {
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 0.28, 0.04),
+      new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide })
+    );
+    stripe.position.set(0.86, 4.25 - index * 0.28, -3.2);
+    boat.add(stripe);
+  });
+
   boat.position.set(18.5, 0, z);
   newYear.group.add(boat);
   newYear.boats.push(boat);
@@ -3107,6 +3148,37 @@ function makeNewYearBoat(z, color = 0x8c4c32) {
 function createNewYearCanal() {
   if (newYear.group) return;
   newYear.group = new THREE.Group();
+  const starPositions = new Float32Array(900 * 3);
+  for (let i = 0; i < 900; i++) {
+    starPositions[i * 3] = (Math.random() - 0.5) * 130;
+    starPositions[i * 3 + 1] = 18 + Math.random() * 48;
+    starPositions[i * 3 + 2] = (Math.random() - 0.5) * 160;
+  }
+  const starGeometry = new THREE.BufferGeometry();
+  starGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+  newYear.stars = new THREE.Points(
+    starGeometry,
+    new THREE.PointsMaterial({ color: 0xfff1c7, size: 0.48, transparent: true, opacity: 0.9 })
+  );
+  newYear.stars.visible = false;
+  newYear.group.add(newYear.stars);
+
+  const imageLoader = new THREE.TextureLoader();
+  const scenicImages = [
+    { path: 'assets/new-year/dutch-houses.png', x: 48, z: -16, w: 42, h: 28 },
+    { path: 'assets/new-year/trees.png', x: -34, z: -24, w: 34, h: 38 },
+    { path: 'assets/new-year/canal-boat.png', x: 49, z: 42, w: 32, h: 42 }
+  ];
+  scenicImages.forEach(({ path, x, z, w, h }) => {
+    const texture = imageLoader.load(path);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+    plane.position.set(x, h / 2 - 1, z);
+    plane.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+    newYear.group.add(plane);
+    newYear.scenery.push(plane);
+  });
 
   const street = new THREE.Mesh(
     new THREE.BoxGeometry(25, 0.25, 170),
@@ -3169,6 +3241,11 @@ function createNewYearCanal() {
   bench.position.set(2.5, 0, -18);
   newYear.group.add(bench);
   newYear.bench = bench;
+  for (const z of [-43, 13, 43]) {
+    const extraBench = bench.clone(true);
+    extraBench.position.set(3.2, 0, z);
+    newYear.group.add(extraBench);
+  }
 
   newYear.waypoint = new THREE.Group();
   const arrowStem = new THREE.Mesh(
@@ -3240,6 +3317,20 @@ function createNewYearCanal() {
   );
   gunwale.position.y = 0.98;
   boat.add(gunwale);
+  const flagPole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.055, 3.2, 8),
+    new THREE.MeshStandardMaterial({ color: 0xe9e3d4, metalness: 0.5 })
+  );
+  flagPole.position.set(0, 3.0, -4.0);
+  boat.add(flagPole);
+  [0xc8102e, 0xffffff, 0x003da5].forEach((color, index) => {
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 0.28, 0.04),
+      new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide })
+    );
+    stripe.position.set(0.86, 4.25 - index * 0.28, -4.0);
+    boat.add(stripe);
+  });
   newYear.rideBoat = boat;
   newYear.group.add(boat);
   boat.visible = false;
@@ -3309,12 +3400,21 @@ function startNewYearMap() {
   newYear.replayShown = false;
   newYear.sitPromptShown = false;
   newYear.fireworkParticles = [];
-  newYear.lanterns.forEach((lantern) => scene.remove(lantern));
-  newYear.lanterns = [];
   newYear.boy.visible = false;
   newYear.rideBoat.visible = false;
   newYear.rider.visible = false;
   newYear.waypoint.visible = true;
+  newYear.stars.visible = false;
+
+  newYearGuide = document.getElementById('newYearGuide');
+  if (!newYearGuide) {
+    newYearGuide = document.createElement('div');
+    newYearGuide.id = 'newYearGuide';
+    newYearGuide.style.cssText = 'position:fixed;z-index:2;top:68px;left:50%;transform:translateX(-50%);padding:10px 18px;border:1px solid rgba(255,230,174,.7);border-radius:999px;background:rgba(8,24,31,.84);color:#fff3d4;font:22px VT323,monospace;text-align:center;pointer-events:none;white-space:nowrap;box-shadow:0 6px 24px rgba(0,0,0,.24)';
+    document.body.appendChild(newYearGuide);
+  }
+  newYearGuide.textContent = '↓  FOLLOW THE ARROW · SIT ON THE BENCH  ↓';
+  newYearGuide.style.display = 'block';
 
   inIstanbul = true;
   scene.background = new THREE.Color(0x82c9e8);
@@ -3322,9 +3422,9 @@ function startNewYearMap() {
   sunMesh.visible = true;
   sunLight.intensity = 1.1;
   ambient.intensity = 0.8;
-  thirdPerson = true;
+  thirdPerson = false;
   yaw = 0;
-  pitch = -0.05;
+  pitch = 0;
   player.position.set(0, PLAYER_HEIGHT / 2, 42);
   player.velocity.set(0, 0, 0);
   player.onGround = true;
@@ -3380,6 +3480,7 @@ function startNewYearBoyApproach() {
   playerMesh.position.copy(player.position);
   playerMesh.scale.y = 0.65;
   newYear.phase = 'boyApproach';
+  newYear.elapsed = 0;
   newYear.waypoint.visible = false;
   newYear.boy.visible = true;
   newYear.boy.position.set(-9, 0, -24);
@@ -3390,13 +3491,14 @@ function startNewYearBoat() {
   overlay.style.display = 'none';
   paused = false;
   newYear.phase = 'boat';
-  newYear.elapsed = 0;
   newYear.effectsElapsed = 0;
   newYear.messageElapsed = 0;
   newYear.messageShown = false;
   newYear.boy.visible = false;
   newYear.cats.forEach((cat) => (cat.mesh.visible = false));
   newYear.waypoint.visible = false;
+  newYear.stars.visible = true;
+  if (newYearGuide) newYearGuide.style.display = 'none';
   newYear.rideBoat.visible = true;
   newYear.rider.visible = true;
   newYear.group.remove(newYear.rider, newYear.boy);
@@ -3418,24 +3520,40 @@ function startNewYearBoat() {
   ambient.intensity = 0.28;
   fadeFromBlack(1300);
 
-  newYearGreeting = document.getElementById('newYearGreeting');
-  if (!newYearGreeting) {
-    newYearGreeting = document.createElement('div');
-    newYearGreeting.id = 'newYearGreeting';
-    newYearGreeting.textContent = 'Happy New Year, my love!!';
-    newYearGreeting.style.cssText = [
-      'position:fixed', 'z-index:2', 'top:22%', 'left:50%',
-      'transform:translate(-50%,-50%) scale(.8)',
-      'width:min(92vw,1000px)', 'text-align:center',
-      'font:700 clamp(38px,7vw,88px) Georgia,serif',
-      'color:#fff4c9', 'text-shadow:0 0 8px #fff,0 0 24px #ffb347,0 0 48px #ff3b64',
-      'opacity:0', 'transition:opacity 1.2s ease,transform 1.2s ease',
-      'pointer-events:none'
-    ].join(';');
-    document.body.appendChild(newYearGreeting);
+}
+
+function createFireworkGreeting() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1200;
+  canvas.height = 190;
+  const ctx = canvas.getContext('2d');
+  ctx.font = 'bold 100px Georgia';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff';
+  ctx.fillText('HAPPY NEW YEAR, MY LOVE!!', canvas.width / 2, canvas.height / 2);
+
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const positions = [];
+  const colors = [];
+  const palette = [0xffe08a, 0xff5b71, 0x7cecff, 0xffffff];
+  for (let y = 0; y < canvas.height; y += 3) {
+    for (let x = 0; x < canvas.width; x += 3) {
+      if (pixels[(y * canvas.width + x) * 4 + 3] < 128) continue;
+      positions.push((x - canvas.width / 2) * 0.027, (canvas.height / 2 - y) * 0.027 + 2.2, -24);
+      const color = new THREE.Color(palette[Math.floor(Math.random() * palette.length)]);
+      colors.push(color.r, color.g, color.b);
+    }
   }
-  newYearGreeting.style.display = 'block';
-  newYearGreeting.style.opacity = '0';
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  newYearMessagePoints = new THREE.Points(
+    geometry,
+    new THREE.PointsMaterial({ size: 0.16, vertexColors: true, transparent: true, opacity: 0.98, depthTest: false })
+  );
+  camera.add(newYearMessagePoints);
 }
 
 function spawnNewYearFirework() {
@@ -3457,22 +3575,9 @@ function spawnNewYearFirework() {
   }
 }
 
-function spawnNewYearLantern() {
-  const group = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.75, 8), lanternPaperMat);
-  group.add(body);
-  const glow = new THREE.Sprite(lanternGlowMat.clone());
-  glow.scale.set(2.3, 2.3, 1);
-  group.add(glow);
-  group.position.set(10 + Math.random() * 5, 1 + Math.random(), -55 + Math.random() * 100);
-  newYear.group.add(group);
-  newYear.lanterns.push(group);
-}
-
 function updateNewYearEffects(delta) {
   newYear.effectsElapsed += delta;
   if (Math.random() < delta * 3.0) spawnNewYearFirework();
-  if (Math.random() < delta * 2.6) spawnNewYearLantern();
 
   for (let i = newYear.fireworkParticles.length - 1; i >= 0; i--) {
     const particle = newYear.fireworkParticles[i];
@@ -3498,18 +3603,6 @@ function updateNewYearEffects(delta) {
   newYear.fireworkPoints.geometry.attributes.color.needsUpdate = true;
   newYear.fireworkPoints.geometry.setDrawRange(0, count);
 
-  newYear.lanterns.forEach((lantern) => {
-    lantern.position.y += delta * 1.15;
-    lantern.position.x += Math.sin(newYear.effectsElapsed + lantern.position.z) * delta * 0.25;
-  });
-  newYear.lanterns = newYear.lanterns.filter((lantern) => {
-    if (lantern.position.y < 55) return true;
-    newYear.group.remove(lantern);
-    lantern.traverse((node) => {
-      if (node.material && node.material !== lanternPaperMat) node.material.dispose();
-    });
-    return false;
-  });
 }
 
 function updateNewYearScene(delta, timeSeconds) {
@@ -3529,6 +3622,7 @@ function updateNewYearScene(delta, timeSeconds) {
     const distance = Math.hypot(player.position.x - 2.5, player.position.z + 18);
     if (distance < 3.4) {
       hudText.textContent = 'Press E to sit on the bench';
+      if (newYearGuide) newYearGuide.textContent = '↓  SIT ON THE BENCH  ↓';
       if (!newYear.sitPromptShown) {
         newYear.sitPromptShown = true;
         paused = true;
@@ -3546,20 +3640,17 @@ function updateNewYearScene(delta, timeSeconds) {
     player.position.set(newYear.rideBoat.position.x, PLAYER_HEIGHT / 2, newYear.rideBoat.position.z);
     hudText.textContent = 'A quiet boat ride into the new year...';
 
-    // Let the couple settle into the night ride before launching the show.
-    if (newYear.elapsed >= 4.5) {
+    if (newYear.elapsed >= 10) {
       updateNewYearEffects(delta);
-      if (newYear.effectsElapsed >= 10 && !newYear.messageShown) {
+      if (newYear.effectsElapsed >= 4 && !newYear.messageShown) {
         newYear.messageShown = true;
-        newYearGreeting.style.opacity = '1';
-        newYearGreeting.style.transform = 'translate(-50%,-50%) scale(1)';
+        createFireworkGreeting();
       }
       if (newYear.messageShown) newYear.messageElapsed += delta;
       if (newYear.messageElapsed >= 6 && !newYear.replayShown) {
         newYear.replayShown = true;
         showMessage('One more adventure?', 'Happy New Year, my love!', 'Play again', () => {
           overlay.style.display = 'none';
-          if (newYearGreeting) newYearGreeting.style.display = 'none';
           resetToForest();
           level = 1;
           startStage();
@@ -3646,6 +3737,7 @@ function animate() {
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
