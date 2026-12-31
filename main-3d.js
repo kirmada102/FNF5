@@ -3559,6 +3559,33 @@ function createNewYearCanal() {
   const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 0.32), hood);
   capBrim.position.set(0, 1.74, 0.22);
   newYear.boy.add(capTop, capBrim);
+
+  // Keep the bouquet attached to the hand so it stays visible as he walks in.
+  const bouquet = new THREE.Group();
+  const stemMaterial = new THREE.MeshStandardMaterial({ color: 0x2d7139, roughness: 0.9 });
+  const wrapMaterial = new THREE.MeshStandardMaterial({ color: 0xf3d7c6, roughness: 0.8 });
+  const flowerColors = [0xe94262, 0xffc64a, 0xfff0e2, 0xc74a92, 0xff785b, 0xf2a6b8];
+  for (let i = 0; i < flowerColors.length; i++) {
+    const angle = (i / flowerColors.length) * Math.PI * 2;
+    const x = Math.cos(angle) * 0.11;
+    const z = Math.sin(angle) * 0.1;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.34, 5), stemMaterial);
+    stem.position.set(x * 0.55, -0.02, z * 0.55);
+    bouquet.add(stem);
+    const bloom = new THREE.Mesh(
+      new THREE.SphereGeometry(0.085, 8, 6),
+      new THREE.MeshStandardMaterial({ color: flowerColors[i], roughness: 0.7 })
+    );
+    bloom.position.set(x, 0.14, z);
+    bouquet.add(bloom);
+  }
+  const bouquetWrap = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.34, 8), wrapMaterial);
+  bouquetWrap.position.set(0, -0.12, 0);
+  bouquet.add(bouquetWrap);
+  bouquet.rotation.x = -0.25;
+  bouquet.position.set(0.02, -0.48, 0.2);
+  newYear.boy.userData.rightArm.add(bouquet);
+  newYear.boy.userData.bouquet = bouquet;
   newYear.boy.visible = false;
   newYear.group.add(newYear.boy);
 
@@ -3630,6 +3657,13 @@ function startNewYearMap() {
   stopLevel1Audio();
   lanternSound.pause();
   lanternSound.currentTime = 0;
+  lanternShowActive = false;
+  lanternShowDone = false;
+  lanternShowTimer = 0;
+  for (let i = lanterns.length - 1; i >= 0; i--) {
+    scene.remove(lanterns[i].mesh);
+    lanterns.splice(i, 1);
+  }
   newYearMusic.pause();
   newYearMusic.currentTime = 0;
   newYearMusic.play().catch((error) => console.warn('New Year music could not start:', error));
@@ -3759,7 +3793,7 @@ function startNewYearBoyApproach() {
   newYear.elapsed = 0;
   newYear.waypoint.visible = false;
   newYear.boy.visible = true;
-  newYear.boy.position.set(-9, 0, -24);
+  newYear.boy.position.set(-12, 0, -27);
   newYear.boy.rotation.y = Math.PI / 2;
 }
 
@@ -3804,14 +3838,14 @@ function startNewYearBoat() {
 
 function createFireworkGreeting() {
   const canvas = document.createElement('canvas');
-  canvas.width = 1200;
-  canvas.height = 190;
+  canvas.width = 1400;
+  canvas.height = 240;
   const ctx = canvas.getContext('2d');
-  ctx.font = 'bold 100px Georgia';
+  ctx.font = 'bold 82px Georgia';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff';
-  ctx.fillText('HAPPY NEW YEAR, MY LOVE!!', canvas.width / 2, canvas.height / 2);
+  ctx.fillText('HAPPY NEW YEAR, MY LOVE!!', canvas.width / 2, canvas.height / 2, canvas.width - 100);
 
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
   const positions = [];
@@ -3820,7 +3854,7 @@ function createFireworkGreeting() {
   for (let y = 0; y < canvas.height; y += 3) {
     for (let x = 0; x < canvas.width; x += 3) {
       if (pixels[(y * canvas.width + x) * 4 + 3] < 128) continue;
-      positions.push((x - canvas.width / 2) * 0.027, (canvas.height / 2 - y) * 0.027 + 2.2, -24);
+      positions.push((x - canvas.width / 2) * 0.018, (canvas.height / 2 - y) * 0.018 + 1.8, -16);
       const color = new THREE.Color(palette[Math.floor(Math.random() * palette.length)]);
       colors.push(color.r, color.g, color.b);
     }
@@ -3831,8 +3865,9 @@ function createFireworkGreeting() {
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   newYearMessagePoints = new THREE.Points(
     geometry,
-    new THREE.PointsMaterial({ size: 0.16, vertexColors: true, transparent: true, opacity: 0.98, depthTest: false })
+    new THREE.PointsMaterial({ size: 0.13, vertexColors: true, transparent: true, opacity: 0.98, depthTest: false, depthWrite: false })
   );
+  newYearMessagePoints.renderOrder = 999;
   camera.add(newYearMessagePoints);
 }
 
@@ -3942,7 +3977,7 @@ function updateNewYearScene(delta, timeSeconds) {
   } else if (newYear.phase === 'boyApproach') {
     hudText.textContent = 'A familiar face is walking over...';
     const target = new THREE.Vector3(2.5, 0, -21);
-    const distance = moveToward(newYear.boy, target, 2.0, delta);
+    const distance = moveToward(newYear.boy, target, 2.2, delta);
     if (distance < 1.8) showNewYearQuestion();
   } else if (newYear.phase === 'boat') {
     newYear.boatElapsed += delta;
@@ -3962,7 +3997,7 @@ function updateNewYearScene(delta, timeSeconds) {
       }
     }
     if (newYear.messageShown) newYear.messageElapsed += delta;
-    if (newYear.messageElapsed >= 6 && !newYear.replayShown) {
+    if (newYear.messageElapsed >= 9 && !newYear.replayShown) {
       newYear.replayShown = true;
       showMessage('One more adventure?', 'Happy New Year, my love!', 'Play again', () => {
         overlay.style.display = 'none';
