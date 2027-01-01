@@ -3580,9 +3580,9 @@ function createNewYearCanal() {
   const bouquet = new THREE.Group();
   const stemMaterial = new THREE.MeshStandardMaterial({ color: 0x2d7139, roughness: 0.9 });
   const wrapMaterial = new THREE.MeshStandardMaterial({ color: 0xf3d7c6, roughness: 0.8 });
-  const flowerColors = [0xe94262, 0xffc64a, 0xfff0e2, 0xc74a92, 0xff785b, 0xf2a6b8];
-  for (let i = 0; i < flowerColors.length; i++) {
-    const angle = (i / flowerColors.length) * Math.PI * 2;
+  const bouquetFlowerColors = [0xe94262, 0xffc64a, 0xfff0e2, 0xc74a92, 0xff785b, 0xf2a6b8];
+  for (let i = 0; i < bouquetFlowerColors.length; i++) {
+    const angle = (i / bouquetFlowerColors.length) * Math.PI * 2;
     const x = Math.cos(angle) * 0.11;
     const z = Math.sin(angle) * 0.1;
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.34, 5), stemMaterial);
@@ -3590,7 +3590,7 @@ function createNewYearCanal() {
     bouquet.add(stem);
     const bloom = new THREE.Mesh(
       new THREE.SphereGeometry(0.085, 8, 6),
-      new THREE.MeshStandardMaterial({ color: flowerColors[i], roughness: 0.7 })
+      new THREE.MeshStandardMaterial({ color: bouquetFlowerColors[i], roughness: 0.7 })
     );
     bloom.position.set(x, 0.14, z);
     bouquet.add(bloom);
