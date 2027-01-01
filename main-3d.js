@@ -85,7 +85,7 @@ function handleStartClick() {
     showIntroLetter();
     return;
   }
-  renderer.domElement.requestPointerLock();
+  requestGamePointerLock();
 }
 
 bindStartButton();
@@ -403,6 +403,19 @@ renderer.domElement.style.inset = '0';
 renderer.domElement.style.width = '100vw';
 renderer.domElement.style.height = '100vh';
 document.body.appendChild(renderer.domElement);
+
+function requestGamePointerLock() {
+  if (!renderer.domElement.requestPointerLock) return;
+  try {
+    const request = renderer.domElement.requestPointerLock();
+    // Safari and some embedded browsers reject pointer lock; keep the game running.
+    if (request && typeof request.catch === 'function') {
+      request.catch((error) => console.info('Pointer lock unavailable; game remains playable:', error));
+    }
+  } catch (error) {
+    console.info('Pointer lock unavailable; game remains playable:', error);
+  }
+}
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8ec9ff);
@@ -1991,7 +2004,7 @@ let yaw = 0;
 let pitch = 0;
 
 renderer.domElement.addEventListener('click', () => {
-  if (!pointerLocked) renderer.domElement.requestPointerLock();
+  if (!pointerLocked && !paused && overlay.style.display === 'none') requestGamePointerLock();
 });
 
 renderer.domElement.addEventListener('pointerdown', (event) => {
@@ -2013,8 +2026,11 @@ renderer.domElement.addEventListener('pointermove', (event) => {
 
 document.addEventListener('pointerlockchange', () => {
   pointerLocked = document.pointerLockElement === renderer.domElement;
-  overlay.style.display = pointerLocked ? 'none' : 'flex';
-  // keep simulation running even if pointer is unlocked
+  // Only pointer-lock acquisition should hide the overlay. Losing lock (for
+  // example, Safari refusing it or the player pressing Escape) must not show
+  // the empty default overlay over the game.
+  if (pointerLocked) overlay.style.display = 'none';
+  else mapDragLook = null;
 });
 
 document.addEventListener('mousemove', (event) => {
@@ -2181,7 +2197,7 @@ function showIntroLetter() {
     resetToForest();
     startStage();
     paused = false;
-    renderer.domElement.requestPointerLock();
+    requestGamePointerLock();
   };
 
   document.getElementById('introReject').onclick = () => {
@@ -3744,7 +3760,7 @@ function startNewYearMap() {
   paused = false;
   hudText.textContent = 'Netherlands Canal | Follow the arrow to the bench';
   updateCamera();
-  renderer.domElement.requestPointerLock();
+  requestGamePointerLock();
 }
 
 function updateNewYearCats(delta, timeSeconds) {
@@ -4004,7 +4020,7 @@ function updateNewYearScene(delta, timeSeconds) {
         resetToForest();
         level = 1;
         startStage();
-        renderer.domElement.requestPointerLock();
+        requestGamePointerLock();
       });
     }
   }
@@ -4018,7 +4034,7 @@ function handleStageCompletion() {
     showLevel2Quiz(() => {
       enterIstanbulStreet();
       startStage();
-      renderer.domElement.requestPointerLock();
+      requestGamePointerLock();
     });
   } else {
     // The final letter is shown after the complete lantern show in animate().
