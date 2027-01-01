@@ -388,11 +388,6 @@ if (isTouchDevice) {
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'KeyV') thirdPerson = !thirdPerson;
-  // Keep the browser from scrolling the page while WASD/arrow keys drive the game.
-  if (!paused && overlay.style.display === 'none' &&
-      ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
-    e.preventDefault();
-  }
 });
 window.addEventListener('keyup', (e) => (keys[e.code] = false));
 
@@ -1996,9 +1991,7 @@ let yaw = 0;
 let pitch = 0;
 
 renderer.domElement.addEventListener('click', () => {
-  if (!pointerLocked && !paused && overlay.style.display === 'none') {
-    renderer.domElement.requestPointerLock?.();
-  }
+  if (!pointerLocked) renderer.domElement.requestPointerLock();
 });
 
 renderer.domElement.addEventListener('pointerdown', (event) => {
@@ -2020,10 +2013,8 @@ renderer.domElement.addEventListener('pointermove', (event) => {
 
 document.addEventListener('pointerlockchange', () => {
   pointerLocked = document.pointerLockElement === renderer.domElement;
-  // Escape releases the mouse but should not cover the game with an empty overlay.
-  // Click the scene again to recapture the pointer; WASD keeps working meanwhile.
-  if (pointerLocked) overlay.style.display = 'none';
-  if (!pointerLocked) mapDragLook = null;
+  overlay.style.display = pointerLocked ? 'none' : 'flex';
+  // keep simulation running even if pointer is unlocked
 });
 
 document.addEventListener('mousemove', (event) => {
@@ -2135,7 +2126,7 @@ function showIntroLetter() {
       "></div>
 
       <h2 style="margin-top:0;">Love Quest — Letter</h2>
-      <p><strong>Controls:</strong> W A S D or Arrow keys to move, Space to jump. Click the game once to capture the mouse, then move your mouse or laptop touchpad to look around. Press Escape to release the mouse; click the game to capture it again. In the canal, click and drag to look around if pointer capture is unavailable.
+      <p><strong>Controls:</strong>  W A S D keys or Arrow keys to move, Space to jump, Mouse to look.
       If you play on phone then just use the touch keys. 
       (I'd recommend to play on Laptop with headphones)</p>
 
